@@ -15,8 +15,8 @@ Each model family gets a top-level directory with size/variant subdirectories co
 | Directory | HuggingFace Repo | Registry Image | Notes |
 |---|---|---|---|
 | `gpt-oss/120B` | `RedHatAI/gpt-oss-120b` | `quay.io/danclark/gpt-oss-120b-offline` | MXFP4 quant, 1x 80GB GPU |
-| `qwen/32B` | `Qwen/Qwen3-32B` | `quay.io/danclark/qwen3-32b-offline` | 1x GPU, 96Gi mem |
-| `qwen/3.8B` | `Qwen/Qwen3-4B` | `quay.io/danclark/qwen3-4b-offline` | 1x GPU, 16Gi mem |
+| `qwen/32B` | `Qwen/Qwen3-32B` | `quay.io/danclark/qwen3-32b-offline` | **Deprecated** — reference example only; 1x GPU, 96Gi mem |
+| `qwen/3.8B` | `Qwen/Qwen3-4B` | `quay.io/danclark/qwen3-4b-offline` | **Deprecated** — reference example only; 1x GPU, 16Gi mem |
 | `granite/4.0-h-small-FP8` | `RedHatAI/granite-4.0-h-small-FP8-dynamic` | `quay.io/danclark/granite-4.0-h-small-fp8-offline` | FP8 dynamic, 1x GPU, 48Gi mem |
 | `nemotron/70B-FP8` | `RedHatAI/Llama-3.1-Nemotron-70B-Instruct-HF-FP8-dynamic` | `quay.io/danclark/nemotron-70b-fp8-offline` | FP8 dynamic, 1x 80GB GPU, tight fit |
 
@@ -41,6 +41,7 @@ Two files:
   then unclear, then not-listed.
 - `model-list-supported.csv` — the 99 buildable rows only (Enabled + Validated), same ordering.
   This is the file to drive the build pipeline from; smallest models first so early runs are cheap.
+  It is the Red Hat-supported subset, not a limit on what the repo may carry (see "Sourcing policy").
 
 **How `weights_gb` is measured.** Summed from the actual `*.safetensors` file sizes in the HF repo
 tree, restricted to the canonical shard set (`model.safetensors` / `model-NNNNN-of-NNNNN.safetensors`).
@@ -90,6 +91,29 @@ Caveats when reading the CSV:
 
 This repo now contains two different ways to get a model onto a cluster. Do not mix them for
 the same model.
+
+**Sourcing policy (Dan, 2026-12-29).** Models in this repo do **not** have to be supported by Red
+Hat. Red Hat support status (Validated/Enabled/not listed) is recorded for information, not used as
+a gate. The rule is:
+- If Red Hat publishes a ModelCar for the model, **use the ModelCar by default** (approach 2).
+  Build our own image only for a stated, specific reason (for example provenance under our own
+  tag, or a variant Red Hat doesn't publish), and write that reason down in the model's README.
+- If no ModelCar exists, building our own image (approach 1) from the upstream or `RedHatAI/` HF
+  repo is fine, even when the model isn't in Red Hat's support matrix.
+- Before building, re-run `./hack/probe-modelcars.sh`: Red Hat adds ModelCars continuously, and a
+  model that needed a build last month may not now.
+
+**Default build artifact: a self-built ModelCar (Dan, 2026-12-29).** When a model must be built,
+build a weights-only ModelCar rather than baking weights into the vLLM image (approach 1). Follow
+Red Hat AI Inference 3.4, *Inference serving language models in OCI-compliant model containers*:
+weights in `/models` on `registry.access.redhat.com/ubi9/ubi-micro`, `USER 1001`, no runtime or
+entrypoint. Deploy it with the same `standalone/` (image volume, `subPath: models`) and `rhoai/`
+(`oci://`) variants used for Red Hat ModelCars, served by a Red Hat runtime image. Adjustments to
+the documented example:
+- Introduce the weights in one `COPY --chown --chmod` layer (see Key Decisions); no later `chmod`.
+- Don't reuse the example's `*.safetensors`/`*.json`/`*.txt` allow-list blindly; include every
+  file the model needs (tokenizer, chat template, custom code).
+The existing approach-1 directories stay as they are; new builds (first: Qwen4) use a ModelCar.
 
 **1. Build your own image** (`<family>/<variant>/Containerfile` + `build.sh` + `openshift/`).
 Weights are baked into a vLLM runtime image. Self-contained, but the image must be rebuilt
@@ -201,9 +225,9 @@ Still needs one `oc apply` on the target 4.21.z to settle.
 
 ## Mirror or build?
 
-**Rebuilt from the live registry 2026-10-05.** Of the ten directories with a `build.sh`, only
-**two** still need building, and both are upstream `Qwen/` repos with no Red Hat support
-statement. Everything else ships as a ModelCar.
+**Rebuilt from the live registry 2026-10-05.** Of the ten directories with a `build.sh`, eight
+ship as a ModelCar. The other two are upstream `Qwen/` repos with no ModelCar and no Red Hat
+support statement, and are **deprecated** (see below). Nothing in this repo needs building.
 
 | Build dir | ModelCar | Action |
 |---|---|---|
@@ -215,12 +239,20 @@ statement. Everything else ships as a ModelCar.
 | `gemma/3-12B-it` | `rhai/modelcar-gemma-3-12b-it:3.0` | mirror |
 | `gemma/4-26B-A4B-FP8` | `rhai/modelcar-gemma-4-26b-a4b-it-fp8-dynamic:3.0` | mirror |
 | `gemma/4-31B-FP8` | `rhai/modelcar-gemma-4-31b-it-fp8-dynamic:3.0` | mirror |
-| `qwen/32B` | none | **build** — `Qwen/Qwen3-32B`, not a Red Hat artifact |
-| `qwen/3.8B` | none | **build** — `Qwen/Qwen3-4B`, not a Red Hat artifact |
+| `qwen/32B` | none | **deprecated** — `Qwen/Qwen3-32B`; use `RedHatAI/Qwen3.6-35B-A3B` (or `-FP8`/`-NVFP4`) |
+| `qwen/3.8B` | none | **deprecated** — `Qwen/Qwen3-4B`; use `RedHatAI/Qwen3-8B-FP8-dynamic` |
 
 The build directories are kept rather than deleted: building gives you an image in your own
 registry under your own tag, which some disconnected workflows want for provenance. Mirroring is
 the cheaper default and is what the TODO assumes.
+
+**Deprecated: `qwen/32B` and `qwen/3.8B` (decided 2026-12-29).** Not because they lack Red Hat
+support (that isn't required; see "Sourcing policy"), but because Red Hat publishes ModelCars for
+newer Qwen models in both size slots (`Qwen3-8B-FP8-dynamic`; `Qwen3.6-35B-A3B` and its FP8/NVFP4
+variants), so the ModelCar default applies. They stay in the repo only as
+reference examples of the build-your-own-image approach (Containerfile, `build.sh`, `openshift/`).
+Do not build, push or deploy them, and do not add them to ArgoCD or the root `kustomization.yaml`.
+Qwen4 is not their replacement yet; it has no ModelCar (see the Qwen4 backlog in `AGENTS.md`).
 
 ### ⚠️ Enumerate ModelCars from the registry, and probe all THREE naming conventions
 
@@ -235,7 +267,8 @@ That undercounted badly, and two successive registry probes each found more:
 
 **As of pass 3, every one of the 99 buildable models has a ModelCar.** Nothing in the supported set
 needs building. Only 8 rows lack one, and all are outside Red Hat's support matrix: two
-`Nemotron-3-Ultra` variants that are HF-collection-only, and six `Not listed` models.
+`Nemotron-3-Ultra` variants that are HF-collection-only, and six `Not listed` models. Under the
+sourcing policy those 8 can still be built if wanted.
 
 The three conventions are not interchangeable — a path that looks obviously right can 404 while the
 same model exists under another form:
@@ -263,19 +296,14 @@ Re-run it rather than hand-checking — Red Hat adds ModelCars continuously:
 ./hack/probe-modelcars.sh --write  # also update both CSVs
 ```
 
-### Overnight batch build
+### Overnight batch build (deprecated)
 
-`hack/batch-build.sh` targets the only two directories with no ModelCar — `Qwen/Qwen3-32B` and
-`Qwen/Qwen3-4B`, re-confirmed absent across 48 candidate paths on 2026-10-06. Every other model in
-the repo, supported or not, can be mirrored:
-
-```bash
-./hack/batch-build.sh --authfile ~/quay-pull-secret.json --clean-weights --shutdown
-```
-
-Consider whether you want it at all — both models are outside Red Hat's support statement. Every
-preflight check runs before the first download, models build smallest-first, one failure does not
-abandon the rest, and successful pushes clean up after themselves. Logs go to `logs/` (gitignored).
+`hack/batch-build.sh` targets only the two deprecated directories, `Qwen/Qwen3-32B` and
+`Qwen/Qwen3-4B` (no ModelCar across 48 candidate paths, 2026-10-06). **Do not run it**; both
+builds were dropped on 2026-12-29. It is kept, like the directories, as a reference for batch
+building: every preflight check runs before the first download, models build smallest-first, one
+failure does not abandon the rest, successful pushes clean up after themselves, and logs go to
+`logs/` (gitignored).
 
 ## Build & Push
 
@@ -288,9 +316,10 @@ CSV cannot drift from the real build; for the rest it is derived as
 where a build directory exists. 98 distinct Quay repos cover the 99 buildable models —
 `google/gemma-4-26B-A4B` and `RedHatAI/gemma-4-26B-A4B-it` resolve to the same Red Hat artifact.
 
-**Known discrepancy:** `qwen/32B` and `qwen/3.8B` build from `Qwen/Qwen3-32B` / `Qwen/Qwen3-4B`,
-which are not in the candidate list and are not Red Hat artifacts — so they carry no Red Hat
-support statement. Every other build directory pulls the Red Hat artifact.
+**Note:** `qwen/32B` and `qwen/3.8B` build from `Qwen/Qwen3-32B` / `Qwen/Qwen3-4B`, which are not
+in the candidate list and are not Red Hat artifacts. That is allowed by the sourcing policy; they
+are deprecated for a different reason (see "Mirror or build?"). Every other build directory pulls
+the Red Hat artifact.
 
 ### build.sh flags
 
@@ -322,6 +351,12 @@ Build must happen on a machine with internet access — the weights are too larg
   `crypto/fips/fips.c:154: OpenSSL internal error: FATAL FIPS SELFTEST FAILURE`.
   The GA image ships opencv 4.13.0.92, which bundles no OpenSSL, and imports cleanly under FIPS.
   Verified on a FIPS-enabled RHEL 9.8 host, 2026-10-02.
+- **GA namespace moved (found 2026-12-29).** RHAIIS was renamed Red Hat AI Inference; GA images
+  now publish at `registry.redhat.io/rhaii/vllm-cuda-rhel9` (3.4.0 → **3.6.2**, vLLM 0.18 / 0.24 /
+  0.31 for the 3.4 / 3.5 / 3.6 streams). `rhaiis/` stops at 3.3.7. Read the vLLM version without
+  pulling: `skopeo inspect --config docker://registry.redhat.io/rhaii/vllm-cuda-rhel9:<tag> | jq
+  -r '.config.Labels["com.redhat.aiplatform.vllm.version"]'` (3.6+; older tags need the release
+  notes). Moving off 3.3.3 is an open item in `AGENTS.md`; FIPS must be re-verified first.
 - **GA base image tradeoff**: GA runs vLLM `0.13.0+rhai20` vs the preview's `0.27.1.dev827`. Verified
   that GA registers every architecture used here (`GptOssForCausalLM`, `Qwen3ForCausalLM`,
   `Qwen3MoeForCausalLM`, `LlamaForCausalLM`, `GraniteMoeHybridForCausalLM`) and supports both
@@ -376,31 +411,5 @@ Build must happen on a machine with internet access — the weights are too larg
 
 ## TODO
 
-- [ ] Decide whether the two non-Red Hat Qwen models are wanted at all. If yes,
-      `./hack/batch-build.sh --authfile <path> --clean-weights --shutdown`. Everything else in
-      the repo is mirrorable — the previous five-model build queue was unnecessary.
-- [ ] Mirror the needed ModelCars into the disconnected registry — **all 99 buildable models have
-      one**; see `redhat_modelcar` / `modelcar_gb`. No supported model requires building.
-- [x] ~~Push granite and nemotron images to quay.io/danclark~~ **Obsolete 2026-10-04** — both ship
-      as Red Hat ModelCars, as does gpt-oss-120b. Mirror instead of building; see below.
-- [x] ~~Verify Containerfiles for gpt-oss and qwen use single-layer `COPY --chown --chmod`~~ **Verified 2026-10-04** — all three already correct
-- [x] ~~Remove route.yaml from gpt-oss and qwen `openshift/` dirs~~ **Done 2026-10-04**
-- [x] Update READMEs for granite and nemotron to reflect correct HuggingFace repo names (RedHatAI, not ibm-granite/nvidia)
-- [x] ~~Resolve the LLMInferenceService apiVersion conflict~~ **Closed 2026-10-04** — CRD serves both
-      v1alpha1 and v1alpha2; the books document different versions, not conflicting advice. Repo
-      targets v1alpha2 and the manifests match its verified schema.
-- [x] ~~Determine whether imagePullSecrets is needed for the ModelCar~~ **Closed 2026-10-04** —
-      spec.storageInitializer has only `enabled`, no credentials. Cluster-wide pull secret covers it.
-- [ ] Verify Gemma 3/4 architecture registration in the GA image before relying on the Gemma
-      ModelCars (kept as chat/RAG-only; no tool calling, but ModelCars do exist — mirror them)
-- [ ] Confirm `layer_types` in gemma-3-12b-it config once downloaded (sliding-window ratio assumed)
-- [ ] Test an `image` volume pod on the target OCP 4.21.z — the only remaining way to settle whether
-      the built-in SCCs permit it (fixed in 4.20.15 and 4.22; 4.21 undocumented)
-- [ ] Open a support case for RHOAI on FIPS-enabled clusters — docs confirmed silent, twice
-- [x] ~~Confirm `modelcar-llama-3-1-8b-instruct-fp8-dynamic:1.5` matches the HF repo~~
-      **Closed 2026-10-04** — compared ModelCar layer sizes against HF safetensors shard sizes
-      without pulling: both are exactly two weight layers at 4999.4 MB and 4084.6 MB. Same method
-      confirms the other four candidates. Note gpt-oss-20b's ModelCar carries an extra ~13.75 GB
-      layer with no counterpart in the HF shard set, which is where its 3x size comes from.
-- [ ] Test `oci://` end to end on RHOAI 3.5 — documented as a supported scheme in both books but
-      never demonstrated; every worked example uses `hf://`
+The open and done TODO items, including the Qwen4 backlog, are tracked in `AGENTS.md`.
+Update that file, not this one.
