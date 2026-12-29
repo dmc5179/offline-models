@@ -1,6 +1,6 @@
 # Qwen3-4B Offline Inference Container
 
-Air-gapped vLLM serving of [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) using the Red Hat AI Inference Server (`rhaiis/vllm-cuda-rhel9`). The model weights are baked into the container image so no network access is required at runtime.
+Air-gapped vLLM serving of [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) using the Red Hat AI Inference (`rhaii/vllm-cuda-rhel9`). The model weights are baked into the container image so no network access is required at runtime.
 
 ## Prerequisites
 
@@ -30,10 +30,10 @@ The resulting image bundles the weights at `/models/Qwen3-4B` and sets `HF_HUB_O
 
 ### Base image tag
 
-The Containerfile pins version tag `3.3.3` from `registry.redhat.io/rhaiis/vllm-cuda-rhel9`. List available tags with:
+The Containerfile pins version tag `3.6.2` from `registry.redhat.io/rhaii/vllm-cuda-rhel9`. List available tags with:
 
 ```bash
-podman search registry.redhat.io/rhaiis/vllm-cuda-rhel9 --list-tags
+skopeo list-tags docker://registry.redhat.io/rhaii/vllm-cuda-rhel9
 ```
 
 ## Running with Podman

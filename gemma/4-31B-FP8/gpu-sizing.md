@@ -1,7 +1,7 @@
 # Choosing an EC2 GPU Instance for `gemma-4-31B-it-FP8-dynamic`
 
 **Audience:** customers deploying this model on Red Hat AI Inference Server (RHAIIS) 3.3
-**Container:** `registry.redhat.io/rhaiis/vllm-cuda-rhel9:3.3.3` (vLLM `0.13.0+rhai20`)
+**Container:** `registry.redhat.io/rhaii/vllm-cuda-rhel9:3.6.2` (vLLM `0.31.0`)
 **Red Hat support level:** Enabled (shipped and supported; not fully benchmarked)
 **Last updated:** 2026-10-04
 
@@ -121,13 +121,13 @@ checkpoint.
 The RHAIIS 3.3 release notes do **not** list Gemma 4 among newly enabled models. Red Hat's
 validated-models matrix ships this model, and 3.3.3 adds TranslateGemma support implying
 Gemma-family plumbing exists — but that `Gemma4ForConditionalGeneration` is registered in
-vLLM `0.13.0+rhai20` was not confirmed.
+vLLM `0.13.0+rhai20` was not confirmed. **Resolved 2026-12-29:** registered in the current base image, `rhaii/vllm-cuda-rhel9:3.6.2` (vLLM 0.31.0).
 
 Check before downloading 33 GB:
 
 ```bash
 podman run --rm --entrypoint python3 \
-  registry.redhat.io/rhaiis/vllm-cuda-rhel9:3.3.3 \
+  registry.redhat.io/rhaii/vllm-cuda-rhel9:3.6.2 \
   -c "from vllm.model_executor.models.registry import ModelRegistry as R; \
       print([a for a in R.get_supported_archs() if 'Gemma' in a])"
 ```

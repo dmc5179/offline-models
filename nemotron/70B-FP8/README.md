@@ -1,6 +1,6 @@
 # Llama 3.1 Nemotron 70B Instruct FP8 Offline Inference Container
 
-Air-gapped vLLM serving of [RedHatAI/Llama-3.1-Nemotron-70B-Instruct-HF-FP8-dynamic](https://huggingface.co/RedHatAI/Llama-3.1-Nemotron-70B-Instruct-HF-FP8-dynamic) using the Red Hat AI Inference Server (`rhaiis/vllm-cuda-rhel9`). The model weights are baked into the container image so no network access is required at runtime.
+Air-gapped vLLM serving of [RedHatAI/Llama-3.1-Nemotron-70B-Instruct-HF-FP8-dynamic](https://huggingface.co/RedHatAI/Llama-3.1-Nemotron-70B-Instruct-HF-FP8-dynamic) using the Red Hat AI Inference (`rhaii/vllm-cuda-rhel9`). The model weights are baked into the container image so no network access is required at runtime.
 
 Llama 3.1 Nemotron 70B Instruct is NVIDIA's instruction-tuned variant of Meta's Llama 3.1 70B, optimized for helpfulness and accuracy. This checkpoint uses FP8 dynamic quantization, fitting on a single 80GB GPU (H100/A100 80GB).
 
@@ -31,10 +31,10 @@ The resulting image bundles the weights at `/models/Llama-3.1-Nemotron-70B-Instr
 
 ### Base image tag
 
-The Containerfile pins version tag `3.3.3` from `registry.redhat.io/rhaiis/vllm-cuda-rhel9`. List available tags with:
+The Containerfile pins version tag `3.6.2` from `registry.redhat.io/rhaii/vllm-cuda-rhel9`. List available tags with:
 
 ```bash
-podman search registry.redhat.io/rhaiis/vllm-cuda-rhel9 --list-tags
+skopeo list-tags docker://registry.redhat.io/rhaii/vllm-cuda-rhel9
 ```
 
 ## Running with Podman

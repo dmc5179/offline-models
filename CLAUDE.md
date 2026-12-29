@@ -115,6 +115,21 @@ the documented example:
   file the model needs (tokenizer, chat template, custom code).
 The existing approach-1 directories stay as they are; new builds (first: Qwen4) use a ModelCar.
 
+**Upstream vLLM runtime as a stopgap: non-FIPS test clusters only (Dan, 2026-12-29).** When a model
+needs a newer vLLM than any Red Hat runtime ships (Qwen4 needs vLLM >= 0.36.0; newest Red Hat GA
+`rhaii` 3.6.2 has 0.31.0), `docker.io/vllm/vllm-openai:<version>` may serve its ModelCar, under
+these conditions:
+- Only in a separately named overlay (for example `standalone-upstream/`) that says in its
+  README and a manifest comment that it is **not FIPS-compliant and not supported by Red Hat**.
+  Never deploy it to a FIPS cluster. The image is Ubuntu 24.04 + NVIDIA CUDA, so its crypto is
+  Ubuntu's OpenSSL and ignores the host's FIPS mode.
+- It runs as root by default. Under OpenShift's `restricted-v2` SCC it gets a random UID, so set
+  writable `HOME`, `HF_HOME` and `VLLM_CACHE_ROOT` (emptyDir) and keep `HF_HUB_OFFLINE=1`.
+- We own its CVE tracking. Pin by digest, mirror it like any other image.
+- Switch to the Red Hat runtime as soon as one ships the needed vLLM: the ModelCar is runtime-agnostic,
+  so only the runtime image line changes. Never add an upstream variant to the ArgoCD
+  ApplicationSets that target FIPS clusters.
+
 **1. Build your own image** (`<family>/<variant>/Containerfile` + `build.sh` + `openshift/`).
 Weights are baked into a vLLM runtime image. Self-contained, but the image must be rebuilt
 whenever the base image gets a CVE fix, and you own the FIPS surface.
@@ -201,9 +216,9 @@ Gemma has no parser in 3.5 either — the Gemma builds still have no tool-callin
 **Decision (2026-10-04): the three Gemma directories are kept as chat/RAG-only builds.** They
 cannot do tool calling, so they are not candidates for OpenShift Lightspeed cluster interaction or
 any agentic workload. They were also believed to have no ModelCar, but a live registry probe on 2026-10-05 found all
-three — mirror rather than build. Before relying on them, run the architecture registration
-check below — it is still unverified that `Gemma3ForConditionalGeneration` and
-`Gemma4ForConditionalGeneration` are registered in the GA runtime.
+three — mirror rather than build. `Gemma3ForConditionalGeneration` and
+`Gemma4ForConditionalGeneration` are both registered in the current base image, `rhaii` 3.6.2
+(verified in-image 2026-12-29).
 
 ### The `image` volume caveat for standalone
 
@@ -343,25 +358,39 @@ Build must happen on a machine with internet access — the weights are too larg
 
 ## Key Decisions
 
-- **Base image**: `registry.redhat.io/rhaiis/vllm-cuda-rhel9:3.3.3` (GA) for all models. Do **not** use
-  `rhaii-preview/vllm-cuda-rhel9:1786522102` — it is unusable on FIPS-enabled hosts. Its
-  `opencv-python-headless` 5.0.0.93 vendors a FIPS-patched OpenSSL 1.1.1k
+- **Base image: `registry.redhat.io/rhaii/vllm-cuda-rhel9:3.6.2` (GA, vLLM 0.31.0) for all models,
+  since 2026-12-29.** Previously `rhaiis/vllm-cuda-rhel9:3.3.3` (vLLM `0.13.0+rhai20`). RHAIIS
+  was renamed Red Hat AI Inference and GA images moved to the `rhaii/` namespace (3.4.0 → 3.6.2,
+  vLLM 0.18 / 0.24 / 0.31 for the 3.4 / 3.5 / 3.6 streams); `rhaiis/` stops at 3.3.7. Read a
+  tag's vLLM version without pulling: `skopeo inspect --config
+  docker://registry.redhat.io/rhaii/vllm-cuda-rhel9:<tag> | jq -r
+  '.config.Labels["com.redhat.aiplatform.vllm.version"]'` (3.6+; older tags need the release notes).
+- **3.6.2 FIPS check: simulated PASS, real host still pending (2026-12-29).** No FIPS host was
+  available, so the check forced RHEL OpenSSL into FIPS mode with `OPENSSL_FORCE_FIPS_MODE=1`.
+  In 3.6.2, MD5 is rejected (Python and the `openssl` CLI), `import cv2` succeeds and `import vllm`
+  succeeds. 3.6.2 ships `opencv-python-headless` **5.1.0.95**, the same major version that broke
+  the preview, but it bundles no `libcrypto`/`libssl` (OpenSSL comes from RHEL,
+  `openssl-3.5.8-2.el9_8`). The negative control, preview `1786522102`, aborted with the known
+  `FATAL FIPS SELFTEST FAILURE` under the same simulation, so the method detects that failure mode.
+  It does not replace a kernel `fips=1` run; that is an open item in `AGENTS.md`. Evidence:
+  `logs/fips-rhaii-3.6.2.md`. When checking a future runtime, look for a bundled `libcrypto`
+  under `site-packages`, not for the opencv version.
+- **Do not use `rhaii-preview/vllm-cuda-rhel9:1786522102`** — it is unusable on FIPS-enabled hosts.
+  Its `opencv-python-headless` 5.0.0.93 vendors a FIPS-patched OpenSSL 1.1.1k
   (`opencv_python_headless.libs/libcrypto-*.so.1.1.1k`) with no HMAC integrity file, so the
   power-on self-test fails and the process aborts at `import cv2`:
   `crypto/fips/fips.c:154: OpenSSL internal error: FATAL FIPS SELFTEST FAILURE`.
-  The GA image ships opencv 4.13.0.92, which bundles no OpenSSL, and imports cleanly under FIPS.
   Verified on a FIPS-enabled RHEL 9.8 host, 2026-10-02.
-- **GA namespace moved (found 2026-12-29).** RHAIIS was renamed Red Hat AI Inference; GA images
-  now publish at `registry.redhat.io/rhaii/vllm-cuda-rhel9` (3.4.0 → **3.6.2**, vLLM 0.18 / 0.24 /
-  0.31 for the 3.4 / 3.5 / 3.6 streams). `rhaiis/` stops at 3.3.7. Read the vLLM version without
-  pulling: `skopeo inspect --config docker://registry.redhat.io/rhaii/vllm-cuda-rhel9:<tag> | jq
-  -r '.config.Labels["com.redhat.aiplatform.vllm.version"]'` (3.6+; older tags need the release
-  notes). Moving off 3.3.3 is an open item in `AGENTS.md`; FIPS must be re-verified first.
-- **GA base image tradeoff**: GA runs vLLM `0.13.0+rhai20` vs the preview's `0.27.1.dev827`. Verified
-  that GA registers every architecture used here (`GptOssForCausalLM`, `Qwen3ForCausalLM`,
-  `Qwen3MoeForCausalLM`, `LlamaForCausalLM`, `GraniteMoeHybridForCausalLM`) and supports both
-  `mxfp4` and `compressed-tensors`. Note the Python env moved from `/opt/vllm` to `/opt/app-root`;
-  anything referencing the old path will break.
+- **3.6.2 compatibility (verified in-image 2026-12-29).** Registers every architecture this repo
+  uses (`GptOssForCausalLM`, `Qwen3ForCausalLM`, `Qwen3MoeForCausalLM`, `Qwen3_5MoeForConditionalGeneration`,
+  `LlamaForCausalLM`, `GraniteMoeHybridForCausalLM`, `GraniteForCausalLM`,
+  `Mistral3ForConditionalGeneration`, `Gemma3ForConditionalGeneration`,
+  `Gemma4ForConditionalGeneration`), but **not** `Qwen4MoeForConditionalGeneration`. All 15 vLLM
+  flags used in the manifests exist; the `openai`, `hermes`, `mistral`, `llama3_json` and
+  `granite4` tool-call parsers are registered (`qwen4` is not). The Llama 3.1 tool template is
+  still at `/opt/app-root/template/tool_chat_template_llama3.1_json.jinja`; default user `1001:0`,
+  Python env `/opt/app-root`. `vllm serve --help` fails on a host with no GPU ("Failed to infer
+  device type"), so check flags and parsers in the source tree instead.
 - **FIPS support statement (confirmed 2026-10-04)**: RHAIIS is **explicitly supported** on FIPS hosts.
   RHAIIS 3.1 release notes state verbatim: *"Red Hat AI Inference Server is now fully supported on
   FIPS-compliant Red Hat Enterprise Linux (RHEL) hosts."*
@@ -394,11 +423,10 @@ Build must happen on a machine with internet access — the weights are too larg
   (`auto|draft|generate|pooling`) plus `--convert` (`auto|classify|embed|none|reward`). Older
   `--task embed` guidance will fail. `Qwen3-Embedding-8B` declares `Qwen3ForCausalLM`, so without
   `--runner pooling` vLLM silently starts it as a text generator.
-- **⚠️ Gemma 3/4 architecture registration in vLLM `0.13.0+rhai20` is UNVERIFIED.** The RHAIIS 3.3
-  release notes do not list Gemma 3 or Gemma 4 as enabled models, though the Red Hat AI 3 matrix
-  ships them and 3.3.3 adds TranslateGemma. Check before downloading ~86 GB of Gemma weights:
+- **Gemma 3/4 architecture registration: resolved 2026-12-29.** Both are registered in the 3.6.2
+  base image (they were unverified on 3.3.3). To check any architecture in a runtime image:
   ```bash
-  podman run --rm --entrypoint python3 registry.redhat.io/rhaiis/vllm-cuda-rhel9:3.3.3 \
+  podman run --rm --entrypoint python3 registry.redhat.io/rhaii/vllm-cuda-rhel9:3.6.2 \
     -c "from vllm.model_executor.models.registry import ModelRegistry as R; \
         print([a for a in R.get_supported_archs() if 'Gemma' in a])"
   ```

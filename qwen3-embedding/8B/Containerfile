@@ -1,4 +1,4 @@
-FROM registry.redhat.io/rhaiis/vllm-cuda-rhel9:3.3.3
+FROM registry.redhat.io/rhaii/vllm-cuda-rhel9:3.6.2
 
 USER 0
 

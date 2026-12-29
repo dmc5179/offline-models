@@ -8,13 +8,14 @@ to **Done** below.
 
 ### Base image
 
-- [ ] **Our base image is stale.** `rhaiis/vllm-cuda-rhel9:3.3.3` (vLLM 0.13.0). GA has moved to
-      the `rhaii/` namespace (Red Hat AI Inference), newest **3.6.2** with vLLM 0.31.0; the
-      `rhaiis/` line stops at 3.3.7. Before moving: verify FIPS on a FIPS host (the opencv
-      version and whether it bundles OpenSSL, as with the preview failure in `CLAUDE.md`),
-      re-verify architecture registration for every model in the repo, and check for renamed or
-      removed vLLM flags (as `--task` was in 3.3). The 3.6 release notes returned 404 on
-      2026-12-29.
+- [ ] Re-run the 3.6.2 FIPS check on a real FIPS-enabled RHEL host when one is available; the
+      simulated check does not replace it. Run `import cv2`, `import vllm` and `hashlib.md5()` in
+      the image (expect md5 blocked, both imports fine), then start one small model end to end.
+- [ ] Rebuild and push the approach-1 images that are still used (`gpt-oss/120B`,
+      `granite/4.0-h-small-FP8`, `nemotron/70B-FP8`, `granite-guardian/3.2-5B`,
+      `qwen3-embedding/8B`, Gemma) only if they are deployed from our own images rather than
+      mirrored ModelCars; their Containerfiles now say 3.6.2 but published images are still 3.3.3.
+      Standalone deployments pick up 3.6.2 on the next ArgoCD sync.
 
 ### Mirroring
 
@@ -23,9 +24,6 @@ to **Done** below.
 
 ### Verification on a live cluster or image
 
-- [ ] Verify Gemma 3/4 architecture registration in the GA image
-      (`registry.redhat.io/rhaiis/vllm-cuda-rhel9:3.3.3`) before relying on the Gemma ModelCars.
-      Command is in `CLAUDE.md`, "Key Decisions".
 - [ ] Confirm `layer_types` in the gemma-3-12b-it config once downloaded (sliding-window ratio is
       assumed in the sizing docs).
 - [ ] Test an `image` volume pod on the target OCP 4.21.z. It is the only way left to settle whether
@@ -71,8 +69,13 @@ forms on 2026-12-29, with a known-good Gemma path as the control.
       `logs/q1b-rhaii-ga.md` (gitignored).
 - [ ] **Q1a: watch for a Red Hat runtime with vLLM >= 0.36.0.** Check new `rhaii/` GA tags
       (`skopeo inspect --config ... | jq '.config.Labels["com.redhat.aiplatform.vllm.version"]'`)
-      and new `rhaii-preview/` tags. Everything below is blocked on this unless we accept a preview
-      image, which needs the FIPS check (opencv/OpenSSL) before adoption.
+      and new `rhaii-preview/` tags. Until then, Qwen4 may run on non-FIPS test clusters with
+      upstream `docker.io/vllm/vllm-openai:v0.36.0` (decided 2026-12-29; conditions in `CLAUDE.md`,
+      "Upstream vLLM runtime as a stopgap"). FIPS clusters stay blocked on this item.
+- [ ] Q1c: add a `standalone-upstream/` overlay for the Qwen4 ModelCar using
+      `vllm/vllm-openai:v0.36.0` pinned by digest, with the `qwen4` tool/reasoning parsers, a
+      writable `HOME`/`HF_HOME`/`VLLM_CACHE_ROOT`, and a not-FIPS / not-supported warning. Needs
+      the Qwen4 ModelCar build first.
 - [ ] Record Red Hat's support posture for information (not a gate; see "Sourcing policy" in
       `CLAUDE.md`): is any Qwen4 variant in the *Validated models* docs matrix or the HF
       validated-models collection? Add the rows to `model-list.txt` and regenerate both CSVs
@@ -98,6 +101,13 @@ forms on 2026-12-29, with a known-good Gemma path as the control.
 
 ## Done
 
+- [x] Move the base image from `rhaiis/vllm-cuda-rhel9:3.3.3` to `rhaii/vllm-cuda-rhel9:3.6.2`:
+      **done 2026-12-29.** Simulated FIPS check PASS with a valid negative control; every
+      architecture, flag, tool parser and template path the repo uses is present in 3.6.2. All
+      image references updated (Containerfiles, `standalone*` deployments, `hack/`, READMEs,
+      sizing docs). Evidence: `logs/fips-rhaii-3.6.2.md`; details in `CLAUDE.md`, "Key Decisions".
+- [x] Verify Gemma 3/4 architecture registration: **resolved 2026-12-29.** Both are registered in
+      3.6.2 (checked in-image).
 - [x] Make a self-built ModelCar the default build artifact for models without a Red Hat
       ModelCar: **adopted 2026-12-29** (Dan). Recorded in `CLAUDE.md`, "Two sourcing models".
       Procedure summary and comparison: `logs/modelcar-build-doc.md`.

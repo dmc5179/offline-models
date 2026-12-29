@@ -18,9 +18,9 @@ workloads. The model card names agentic workflows as a primary target:
 READ THIS BEFORE QUOTING ANYTHING
 
 1. VERSION MISMATCH. The card states "Validated on vLLM 0.18.0 / RHAIIS 3.4 /
-   RHOAI 3.4". This repo pins RHAIIS 3.3.3 (vLLM 0.13.0+rhai20) — five minor
-   versions behind. This model is NOT validated on the runtime this repo
-   currently uses. Settle that before sizing hardware for it.
+   RHOAI 3.4". This repo pins Red Hat AI Inference 3.6.2 (vLLM 0.31.0), which
+   is newer than the validated runtime. Performance figures from the card were
+   measured on 0.18.0 and may differ on 0.31.0.
 
 2. MEMORY IS NOT THE BINDING CONSTRAINT. This model's KV cache is ~80x
    smaller per token than a dense 70B, so memory allows far more concurrent
@@ -187,8 +187,8 @@ def main():
     per_seq = mamba + KV_BYTES_PER_TOKEN * a.ctx
     required_tps = users * (1000.0 / a.tpot_ms) * a.peak / a.headroom
 
-    print("⚠️  Validated on vLLM 0.18.0 / RHAIIS 3.4 / RHOAI 3.4. This repo pins RHAIIS 3.3.3")
-    print("    (vLLM 0.13.0+rhai20) — this model is NOT validated on that runtime.\n")
+    print("⚠️  Validated on vLLM 0.18.0 / RHAIIS 3.4 / RHOAI 3.4. This repo pins Red Hat AI")
+    print("    Inference 3.6.2 (vLLM 0.31.0); card performance figures may differ on it.\n")
     print(f"Model    120B total, {ACTIVE_PARAMS_B}B active | {WEIGHTS_GB} GB NVFP4 weights")
     print(f"         {TOTAL_LAYERS} layers = {LAYERS_MAMBA} Mamba2 + {LAYERS_MOE} MoE + "
           f"{LAYERS_ATTN} attention (only the 8 make KV)")

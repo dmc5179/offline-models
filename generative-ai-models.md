@@ -60,7 +60,7 @@ FP8 on the 139 Mamba mixer layers, FP8 KV cache.
 
 Two risks to settle before committing: all three use `modelopt` quantization rather than the
 `compressed-tensors` used elsewhere in this estate, and `MIXED_PRECISION` support in the GA runtime
-(vLLM `0.13.0+rhai20`) is unverified. NVFP4 is also a Blackwell-native format — confirm it runs on
+(vLLM `0.31.0`) is unverified. NVFP4 is also a Blackwell-native format — confirm it runs on
 the GPUs you actually have.
 
 If the goal is parity with the Bedrock-hosted copy of this model: **Bedrock does not publish its
@@ -188,7 +188,7 @@ Lightspeed cluster interaction.
 Gemma 3 or Gemma 4 among enabled models. Confirm before relying on them:
 
 ```bash
-podman run --rm --entrypoint python3 registry.redhat.io/rhaiis/vllm-cuda-rhel9:3.3.3 \
+podman run --rm --entrypoint python3 registry.redhat.io/rhaii/vllm-cuda-rhel9:3.6.2 \
   -c "from vllm.model_executor.models.registry import ModelRegistry as R; \
       print([a for a in R.get_supported_archs() if 'Gemma' in a])"
 ```

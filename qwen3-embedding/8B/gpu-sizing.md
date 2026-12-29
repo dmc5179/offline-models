@@ -1,7 +1,7 @@
 # Choosing an EC2 GPU Instance for `Qwen3-Embedding-8B`
 
 **Audience:** customers deploying this model on Red Hat AI Inference Server (RHAIIS) 3.3
-**Container:** `registry.redhat.io/rhaiis/vllm-cuda-rhel9:3.3.3` (vLLM `0.13.0+rhai20`)
+**Container:** `registry.redhat.io/rhaii/vllm-cuda-rhel9:3.6.2` (vLLM `0.31.0`)
 **Red Hat support level:** Enabled (shipped and supported; not fully benchmarked)
 **Last updated:** 2026-10-04
 

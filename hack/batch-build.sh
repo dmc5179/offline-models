@@ -104,7 +104,7 @@ if [[ -n "${HF_TOKEN:-}" ]]; then ok HF_TOKEN "(set)"
 else fail "HF_TOKEN is not set - gated model downloads will fail"; PF_OK=0; fi
 
 # Base image must be pullable, or every build fails at FROM.
-BASE="registry.redhat.io/rhaiis/vllm-cuda-rhel9:3.3.3"
+BASE="registry.redhat.io/rhaii/vllm-cuda-rhel9:3.6.2"
 if skopeo inspect --authfile "$AUTHFILE" "docker://${BASE}" >/dev/null 2>&1 \
    || skopeo inspect "docker://${BASE}" >/dev/null 2>&1; then
   ok "base image" "${BASE}"
